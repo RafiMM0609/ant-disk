@@ -15,7 +15,7 @@ import (
 //go:embed web/*
 var embeddedWeb embed.FS
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func fmtSize(numBytes int64) string {
 	val := float64(numBytes)
@@ -119,6 +119,7 @@ func cmdClean(args []string) int {
 	fsFlags := flag.NewFlagSet("clean", flag.ExitOnError)
 	yes := fsFlags.Bool("yes", false, "Execute deletion instead of dry-run")
 	yesShort := fsFlags.Bool("y", false, "Execute deletion instead of dry-run")
+	useTrash := fsFlags.Bool("trash", false, "Move targets to OS Trash instead of permanent delete")
 	includeArtifacts := fsFlags.Bool("include-artifacts", false, "Also clean project node_modules/.venv/target")
 	rootFlag := fsFlags.String("root", diskwarden.DefaultProjectRoot(""), "Workspace root for artifact scan")
 	_ = fsFlags.Parse(args)
@@ -176,7 +177,11 @@ func cmdClean(args []string) int {
 		return 0
 	}
 
-	res, err := diskwarden.ExecuteCleanup(reqItems, false, "")
+	mode := "permanent"
+	if *useTrash {
+		mode = "trash"
+	}
+	res, err := diskwarden.ExecuteCleanup(reqItems, false, mode, "")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Cleanup failed: %v\n", err)
 		return 1

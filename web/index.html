@@ -34,6 +34,33 @@
       <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="fs-progress">
         <div class="progress-fill" id="fs-fill"></div>
       </div>
+
+      <div class="summary-grid" aria-label="Reclaimable storage summary">
+        <div class="summary-tile summary-safe">
+          <div class="summary-meta">
+            <span class="summary-label">Safe to Clean</span>
+            <strong id="summary-safe-size" class="summary-value mono">Scanning...</strong>
+            <span id="summary-safe-count" class="muted">Caches &amp; project artifacts</span>
+          </div>
+          <button id="btn-clean-all-safe" type="button" class="btn btn-safe" disabled>
+            Clean All Safe
+          </button>
+        </div>
+        <div class="summary-tile">
+          <div class="summary-meta">
+            <span class="summary-label">Caution Items</span>
+            <strong id="summary-caution-size" class="summary-value mono">Scanning...</strong>
+            <span id="summary-caution-count" class="muted">Review before deleting</span>
+          </div>
+        </div>
+        <div class="summary-tile">
+          <div class="summary-meta">
+            <span class="summary-label">Selected</span>
+            <strong id="summary-selected-size" class="summary-value mono">0 B</strong>
+            <span id="summary-selected-count" class="muted">0 item(s) selected</span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <div class="tabs" role="tablist" aria-label="Scanner sections">
@@ -43,6 +70,9 @@
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="artifacts">
         Project Artifacts <span class="count" id="count-artifacts">0</span>
       </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="large">
+        Large Files <span class="count" id="count-large">0</span>
+      </button>
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="explorer">
         Directory Explorer
       </button>
@@ -51,31 +81,67 @@
     <section id="panel-caches" class="card panel active" aria-label="Developer Caches">
       <div class="card-header">
         <h2>Cleanable Caches, Runtimes &amp; Bloat</h2>
-        <span class="muted">Safe items can be re-created automatically; Caution items need review.</span>
+        <div class="filter-bar">
+          <input id="filter-caches-search" type="text" class="search-input" placeholder="Search caches..." aria-label="Search caches" />
+          <div class="pill-group" role="group" aria-label="Filter by safety">
+            <button type="button" class="pill active" data-safety="all">All</button>
+            <button type="button" class="pill" data-safety="safe">Safe</button>
+            <button type="button" class="pill" data-safety="caution">Caution</button>
+          </div>
+        </div>
       </div>
-      <div id="list-caches" class="target-list">Loading...</div>
+      <div id="list-caches" class="target-list">
+        <div class="loading-state"><span class="spinner"></span> Scanning developer caches...</div>
+      </div>
     </section>
 
     <section id="panel-artifacts" class="card panel" hidden aria-label="Project Artifacts">
       <div class="card-header">
         <h2>Project Dependencies (node_modules, .venv, target)</h2>
-        <div class="inline-form">
+        <div class="filter-bar">
+          <input id="filter-artifacts-search" type="text" class="search-input" placeholder="Filter projects..." aria-label="Filter project artifacts" />
+          <div class="pill-group" role="group" aria-label="Filter by age">
+            <button type="button" class="pill active" data-age="all">All</button>
+            <button type="button" class="pill" data-age="stale">Stale &gt;30d</button>
+          </div>
           <input id="artifact-root" type="text" value="" placeholder="Workspace folder path" aria-label="Workspace root path" />
           <button id="btn-scan-artifacts" type="button" class="btn btn-secondary">Scan</button>
         </div>
       </div>
-      <div id="list-artifacts" class="target-list">Loading...</div>
+      <div id="list-artifacts" class="target-list">
+        <div class="loading-state"><span class="spinner"></span> Scanning project artifacts...</div>
+      </div>
+    </section>
+
+    <section id="panel-large" class="card panel" hidden aria-label="Large Files">
+      <div class="card-header">
+        <h2>Large Files Finder</h2>
+        <div class="filter-bar">
+          <input id="filter-large-search" type="text" class="search-input" placeholder="Search large files..." aria-label="Search large files" />
+          <div class="pill-group" role="group" aria-label="Minimum file size">
+            <button type="button" class="pill" data-min-mb="50">&gt;50 MB</button>
+            <button type="button" class="pill active" data-min-mb="100">&gt;100 MB</button>
+            <button type="button" class="pill" data-min-mb="500">&gt;500 MB</button>
+          </div>
+        </div>
+      </div>
+      <div id="list-large" class="target-list">
+        <div class="loading-state"><span class="spinner"></span> Scanning for large files...</div>
+      </div>
     </section>
 
     <section id="panel-explorer" class="card panel" hidden aria-label="Directory Explorer">
       <div class="card-header">
         <h2>Directory Size Explorer</h2>
         <div class="inline-form">
+          <input id="filter-explorer-search" type="text" class="search-input" placeholder="Filter entries..." aria-label="Filter directory entries" />
           <button id="btn-dir-up" type="button" class="btn btn-secondary">Up</button>
           <span id="explorer-path" class="mono muted">~</span>
         </div>
       </div>
-      <div id="list-explorer" class="target-list">Loading...</div>
+      <div id="list-explorer" class="target-list">
+        <div class="loading-state"><span class="spinner"></span> Scanning directory...</div>
+      </div>
     </section>
   </main>
 
@@ -84,10 +150,14 @@
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
     <h1 id="confirm-title">Confirm Cleanup</h1>
     <p id="confirm-summary" class="muted"></p>
+    <label class="trash-toggle">
+      <input id="confirm-use-trash" type="checkbox" checked />
+      <span>Move to Trash (recommended — can be restored from OS Trash)</span>
+    </label>
     <ul id="confirm-list" class="confirm-list"></ul>
     <form method="dialog" class="dialog-actions">
       <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
-      <button type="submit" value="confirm" class="btn btn-danger">Delete Selected</button>
+      <button id="btn-confirm-submit" type="submit" value="confirm" class="btn btn-danger">Move to Trash</button>
     </form>
   </dialog>
 

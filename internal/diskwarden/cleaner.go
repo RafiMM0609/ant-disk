@@ -43,6 +43,7 @@ type CleanItemResult struct {
 
 type CleanResponse struct {
 	DryRun          bool              `json:"dry_run"`
+	Mode            string            `json:"mode"`
 	TotalFreedBytes int64             `json:"total_freed_bytes"`
 	Results         []CleanItemResult `json:"results"`
 	Overview        DiskOverview      `json:"overview"`
@@ -80,14 +81,21 @@ func isAllowedCommand(cmd []string) bool {
 	if len(cmd) == 3 && cmd[0] == "pnpm" && cmd[1] == "store" && cmd[2] == "prune" {
 		return true
 	}
+	if len(cmd) == 4 && cmd[0] == "docker" && cmd[1] == "system" && cmd[2] == "prune" && cmd[3] == "-f" {
+		return true
+	}
 	return false
 }
 
-// ExecuteCleanup deletes files/dirs or runs safe allowlisted prune commands.
-func ExecuteCleanup(items []CleanRequestItem, dryRun bool, home string) (CleanResponse, error) {
+// ExecuteCleanup deletes files/dirs (permanently or via OS Trash) or runs safe allowlisted prune commands.
+// mode may be "trash" or "permanent" (defaults to "permanent" when empty).
+func ExecuteCleanup(items []CleanRequestItem, dryRun bool, mode string, home string) (CleanResponse, error) {
 	homeDir, err := resolveHome(home)
 	if err != nil {
 		return CleanResponse{}, err
+	}
+	if mode != "trash" {
+		mode = "permanent"
 	}
 
 	results := make([]CleanItemResult, 0, len(items))
@@ -167,7 +175,11 @@ func ExecuteCleanup(items []CleanRequestItem, dryRun bool, home string) (CleanRe
 		}
 
 		var rmErr error
-		if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+		status := "cleaned"
+		if mode == "trash" && !IsTrashPath(target, homeDir) {
+			rmErr = MoveToTrash(target, homeDir)
+			status = "trashed"
+		} else if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 			rmErr = os.RemoveAll(target)
 		} else {
 			rmErr = os.Remove(target)
@@ -183,7 +195,7 @@ func ExecuteCleanup(items []CleanRequestItem, dryRun bool, home string) (CleanRe
 		totalFreed += beforeSize
 		results = append(results, CleanItemResult{
 			Path:       target,
-			Status:     "cleaned",
+			Status:     status,
 			FreedBytes: beforeSize,
 		})
 	}
@@ -191,6 +203,7 @@ func ExecuteCleanup(items []CleanRequestItem, dryRun bool, home string) (CleanRe
 	overview, _ := GetDiskOverview(homeDir, false)
 	return CleanResponse{
 		DryRun:          dryRun,
+		Mode:            mode,
 		TotalFreedBytes: totalFreed,
 		Results:         results,
 		Overview:        overview,

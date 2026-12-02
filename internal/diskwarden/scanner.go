@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 var artifactNames = map[string]bool{
@@ -46,15 +47,16 @@ type DiskOverview struct {
 }
 
 type CleanTarget struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Path        string   `json:"path"`
-	SizeBytes   int64    `json:"size_bytes"`
-	Category    string   `json:"category"`
-	Safety      string   `json:"safety"` // "safe" | "caution"
-	Description string   `json:"description"`
-	Action      string   `json:"action"` // "delete" | "command"
-	Command     []string `json:"command,omitempty"`
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Path             string   `json:"path"`
+	SizeBytes        int64    `json:"size_bytes"`
+	Category         string   `json:"category"`
+	Safety           string   `json:"safety"` // "safe" | "caution"
+	Description      string   `json:"description"`
+	Action           string   `json:"action"` // "delete" | "command"
+	Command          []string `json:"command,omitempty"`
+	LastModifiedDays *int     `json:"last_modified_days,omitempty"`
 }
 
 func resolveHome(home string) (string, error) {
@@ -246,11 +248,20 @@ func buildCacheSpecs(homeDir string) []cacheSpec {
 		if localApp == "" {
 			localApp = filepath.Join(homeDir, "AppData", "Local")
 		}
+		roamingApp := os.Getenv("APPDATA")
+		if roamingApp == "" {
+			roamingApp = filepath.Join(homeDir, "AppData", "Roaming")
+		}
 		add("cache-uv", "uv Package Cache", filepath.Join(localApp, "uv", "cache"), "Dev Cache", "safe", "Python uv wheel & package cache")
 		add("cache-pip", "pip Cache", filepath.Join(localApp, "pip", "Cache"), "Dev Cache", "safe", "Python pip download cache")
 		add("cache-go", "Go Build Cache", filepath.Join(localApp, "go-build"), "Dev Cache", "safe", "Go compiler build cache")
 		add("cache-npm", "npm Cache", filepath.Join(localApp, "npm-cache"), "Dev Cache", "safe", "Node.js npm download cache")
+		add("cache-yarn", "Yarn Cache", filepath.Join(localApp, "Yarn", "Cache"), "Dev Cache", "safe", "Yarn package cache")
+		add("cache-bun", "Bun Package Cache", filepath.Join(homeDir, ".bun", "install", "cache"), "Dev Cache", "safe", "Bun package download cache")
 		add("cache-cargo", "Cargo Registry Cache", filepath.Join(homeDir, ".cargo", "registry"), "Dev Cache", "safe", "Rust crate download cache (re-fetched on build)")
+		add("cache-gradle", "Gradle Caches", filepath.Join(homeDir, ".gradle", "caches"), "Dev Cache", "safe", "Gradle build & dependency cache")
+		add("cache-maven", "Maven Repository", filepath.Join(homeDir, ".m2", "repository"), "Dev Cache", "safe", "Maven downloaded artifacts (re-fetched on build)")
+		add("cache-vscode", "VS Code CachedData", filepath.Join(roamingApp, "Code", "CachedData"), "Editor Cache", "safe", "VS Code V8 bytecode cache (rebuilt automatically)")
 		add("cache-hf", "HuggingFace Cache", filepath.Join(homeDir, ".cache", "huggingface"), "AI / ML Cache", "caution", "Downloaded HuggingFace models & tokenizers")
 		add("cache-playwright", "Playwright Browsers", filepath.Join(localApp, "ms-playwright"), "Browser Cache", "safe", "Playwright headless browser binaries")
 		add("cache-puppeteer", "Puppeteer Browsers", filepath.Join(homeDir, ".cache", "puppeteer"), "Browser Cache", "safe", "Puppeteer headless browser binaries")
@@ -261,7 +272,13 @@ func buildCacheSpecs(homeDir string) []cacheSpec {
 		add("cache-pip", "pip Cache", filepath.Join(caches, "pip"), "Dev Cache", "safe", "Python pip download cache")
 		add("cache-go", "Go Build Cache", filepath.Join(caches, "go-build"), "Dev Cache", "safe", "Go compiler build cache")
 		add("cache-npm", "npm Cache", filepath.Join(homeDir, ".npm"), "Dev Cache", "safe", "Node.js npm download cache")
+		add("cache-yarn", "Yarn Cache", filepath.Join(caches, "Yarn"), "Dev Cache", "safe", "Yarn package cache")
+		add("cache-bun", "Bun Package Cache", filepath.Join(homeDir, ".bun", "install", "cache"), "Dev Cache", "safe", "Bun package download cache")
 		add("cache-cargo", "Cargo Registry Cache", filepath.Join(homeDir, ".cargo", "registry"), "Dev Cache", "safe", "Rust crate download cache (re-fetched on build)")
+		add("cache-gradle", "Gradle Caches", filepath.Join(homeDir, ".gradle", "caches"), "Dev Cache", "safe", "Gradle build & dependency cache")
+		add("cache-maven", "Maven Repository", filepath.Join(homeDir, ".m2", "repository"), "Dev Cache", "safe", "Maven downloaded artifacts (re-fetched on build)")
+		add("cache-xcode", "Xcode DerivedData", filepath.Join(homeDir, "Library", "Developer", "Xcode", "DerivedData"), "Dev Cache", "safe", "Xcode intermediate build files & indexes")
+		add("cache-vscode", "VS Code CachedData", filepath.Join(homeDir, "Library", "Application Support", "Code", "CachedData"), "Editor Cache", "safe", "VS Code V8 bytecode cache (rebuilt automatically)")
 		add("cache-hf", "HuggingFace Cache", filepath.Join(homeDir, ".cache", "huggingface"), "AI / ML Cache", "caution", "Downloaded HuggingFace models & tokenizers")
 		add("cache-playwright", "Playwright Browsers", filepath.Join(caches, "ms-playwright"), "Browser Cache", "safe", "Playwright headless browser binaries")
 		add("cache-puppeteer", "Puppeteer Browsers", filepath.Join(homeDir, ".cache", "puppeteer"), "Browser Cache", "safe", "Puppeteer headless browser binaries")
@@ -272,7 +289,12 @@ func buildCacheSpecs(homeDir string) []cacheSpec {
 		add("cache-pip", "pip Cache", filepath.Join(homeDir, ".cache", "pip"), "Dev Cache", "safe", "Python pip download cache")
 		add("cache-go", "Go Build Cache", filepath.Join(homeDir, ".cache", "go-build"), "Dev Cache", "safe", "Go compiler build cache")
 		add("cache-npm", "npm Cache", filepath.Join(homeDir, ".npm"), "Dev Cache", "safe", "Node.js npm download cache")
+		add("cache-yarn", "Yarn Cache", filepath.Join(homeDir, ".cache", "yarn"), "Dev Cache", "safe", "Yarn package cache")
+		add("cache-bun", "Bun Package Cache", filepath.Join(homeDir, ".bun", "install", "cache"), "Dev Cache", "safe", "Bun package download cache")
 		add("cache-cargo", "Cargo Registry Cache", filepath.Join(homeDir, ".cargo", "registry"), "Dev Cache", "safe", "Rust crate download cache (re-fetched on build)")
+		add("cache-gradle", "Gradle Caches", filepath.Join(homeDir, ".gradle", "caches"), "Dev Cache", "safe", "Gradle build & dependency cache")
+		add("cache-maven", "Maven Repository", filepath.Join(homeDir, ".m2", "repository"), "Dev Cache", "safe", "Maven downloaded artifacts (re-fetched on build)")
+		add("cache-vscode", "VS Code CachedData", filepath.Join(homeDir, ".config", "Code", "CachedData"), "Editor Cache", "safe", "VS Code V8 bytecode cache (rebuilt automatically)")
 		add("cache-hf", "HuggingFace Cache", filepath.Join(homeDir, ".cache", "huggingface"), "AI / ML Cache", "caution", "Downloaded HuggingFace models & tokenizers")
 		add("cache-chromium", "Chromium Cache", filepath.Join(homeDir, ".cache", "chromium"), "Browser Cache", "safe", "Browser cache only (keeps bookmarks/profile)")
 		add("cache-playwright", "Playwright Browsers", filepath.Join(homeDir, ".cache", "ms-playwright"), "Browser Cache", "safe", "Playwright headless browser binaries")
@@ -280,6 +302,23 @@ func buildCacheSpecs(homeDir string) []cacheSpec {
 		add("cache-puppeteer", "Puppeteer Browsers", filepath.Join(homeDir, ".cache", "puppeteer"), "Browser Cache", "safe", "Puppeteer headless browser binaries")
 		add("trash", "User Trash", filepath.Join(homeDir, ".local", "share", "Trash"), "System", "safe", "Files already moved to Trash")
 		add("docker-vms", "Docker Desktop VM Disk", filepath.Join(homeDir, ".docker", "desktop", "vms"), "Containers", "caution", "Docker Desktop VM image (resets all containers/images if deleted)")
+	}
+
+	// Docker system prune (command-based)
+	dockerDir := filepath.Join(homeDir, ".docker")
+	if _, err := os.Stat(dockerDir); err == nil {
+		if _, err := exec.LookPath("docker"); err == nil {
+			specs = append(specs, cacheSpec{
+				id:       "docker-prune",
+				name:     "Docker System Prune",
+				path:     dockerDir,
+				category: "Containers",
+				safety:   "caution",
+				desc:     "Removes unused containers, networks, dangling images & build cache (docker system prune -f)",
+				action:   "command",
+				command:  []string{"docker", "system", "prune", "-f"},
+			})
+		}
 	}
 
 	// pnpm store prune (command-based)
@@ -510,16 +549,19 @@ func ScanProjectArtifacts(rootPath, home string, maxDepth int) ([]CleanTarget, e
 			h := fnv.New64a()
 			_, _ = h.Write([]byte(artifactPath))
 
+			days := daysSinceModified(filepath.Dir(artifactPath), artifactPath)
+
 			mu.Lock()
 			targets = append(targets, CleanTarget{
-				ID:          fmt.Sprintf("artifact-%x", h.Sum64()),
-				Name:        displayName,
-				Path:        artifactPath,
-				SizeBytes:   size,
-				Category:    "Project Artifacts",
-				Safety:      "safe",
-				Description: fmt.Sprintf("Re-installable dependency folder (%s)", baseName),
-				Action:      "delete",
+				ID:               fmt.Sprintf("artifact-%x", h.Sum64()),
+				Name:             displayName,
+				Path:             artifactPath,
+				SizeBytes:        size,
+				Category:         "Project Artifacts",
+				Safety:           "safe",
+				Description:      fmt.Sprintf("Re-installable dependency folder (%s)", baseName),
+				Action:           "delete",
+				LastModifiedDays: &days,
 			})
 			mu.Unlock()
 		}(p)
@@ -529,6 +571,131 @@ func ScanProjectArtifacts(rootPath, home string, maxDepth int) ([]CleanTarget, e
 	sort.Slice(targets, func(i, j int) bool {
 		return targets[i].SizeBytes > targets[j].SizeBytes
 	})
+	if targets == nil {
+		targets = []CleanTarget{}
+	}
+	return targets, nil
+}
+
+func daysSinceModified(paths ...string) int {
+	var newest time.Time
+	for _, p := range paths {
+		if info, err := os.Stat(p); err == nil {
+			if info.ModTime().After(newest) {
+				newest = info.ModTime()
+			}
+		}
+	}
+	if newest.IsZero() {
+		return 0
+	}
+	days := int(time.Since(newest).Hours() / 24)
+	if days < 0 {
+		return 0
+	}
+	return days
+}
+
+func classifyLargeFile(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".mp4", ".mkv", ".mov", ".avi", ".webm":
+		return "Video"
+	case ".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar":
+		return "Archive"
+	case ".iso", ".img", ".dmg", ".vmdk", ".qcow2", ".vdi":
+		return "Disk Image"
+	case ".appimage", ".deb", ".rpm", ".msi", ".exe", ".pkg":
+		return "Installer"
+	case ".gguf", ".safetensors", ".bin", ".pt", ".onnx":
+		return "Model / Data"
+	default:
+		return "Large File"
+	}
+}
+
+// ScanLargeFiles finds individual files >= minBytes under rootPath (default $HOME).
+func ScanLargeFiles(rootPath, home string, minBytes int64, limit int) ([]CleanTarget, error) {
+	homeDir, err := resolveHome(home)
+	if err != nil {
+		return nil, err
+	}
+	if rootPath == "" {
+		rootPath = homeDir
+	}
+	resolved, err := filepath.Abs(rootPath)
+	if err != nil {
+		return nil, err
+	}
+	if real, err := filepath.EvalSymlinks(resolved); err == nil {
+		resolved = real
+	}
+	if !isWithinHome(resolved, homeDir) {
+		return nil, fmt.Errorf("scan root must be inside %s", homeDir)
+	}
+	if minBytes <= 0 {
+		minBytes = 100 * 1024 * 1024 // 100 MB
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+
+	skipDirs := map[string]bool{
+		".git":         true,
+		"node_modules": true,
+		".venv":        true,
+		"venv":         true,
+		"target":       true,
+		"Trash":        true,
+		".Trash":       true,
+		".cache":       true,
+		".cargo":       true,
+	}
+
+	var targets []CleanTarget
+	_ = filepath.WalkDir(resolved, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if d.IsDir() {
+			if p != resolved && skipDirs[d.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, ierr := d.Info()
+		if ierr != nil || info.Size() < minBytes {
+			return nil
+		}
+		h := fnv.New64a()
+		_, _ = h.Write([]byte(p))
+		days := int(time.Since(info.ModTime()).Hours() / 24)
+		if days < 0 {
+			days = 0
+		}
+		ext := filepath.Ext(d.Name())
+		targets = append(targets, CleanTarget{
+			ID:               fmt.Sprintf("large-%x", h.Sum64()),
+			Name:             d.Name(),
+			Path:             p,
+			SizeBytes:        info.Size(),
+			Category:         classifyLargeFile(ext),
+			Safety:           "caution",
+			Description:      fmt.Sprintf("Large file in %s", filepath.Dir(p)),
+			Action:           "delete",
+			LastModifiedDays: &days,
+		})
+		return nil
+	})
+
+	sort.Slice(targets, func(i, j int) bool {
+		return targets[i].SizeBytes > targets[j].SizeBytes
+	})
+	if len(targets) > limit {
+		targets = targets[:limit]
+	}
 	if targets == nil {
 		targets = []CleanTarget{}
 	}
