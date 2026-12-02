@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ant-disk — Local Storage &amp; Dev Cache Cleaner</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1>ant-disk</h1>
+      <span class="badge badge-muted">Localhost</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-refresh" type="button" class="btn btn-secondary">Rescan All</button>
+      <button id="btn-select-safe" type="button" class="btn btn-secondary">Select All Safe</button>
+      <button id="btn-clean" type="button" class="btn btn-danger" disabled>
+        Clean Selected (<span id="selected-size">0 B</span>)
+      </button>
+      <button id="btn-quit" type="button" class="btn btn-secondary" title="Stop local ant-disk server">
+        Quit
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card overview-card" aria-labelledby="overview-heading">
+      <div class="card-header">
+        <h2 id="overview-heading">Filesystem</h2>
+        <span id="fs-summary" class="mono muted">Loading...</span>
+      </div>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="fs-progress">
+        <div class="progress-fill" id="fs-fill"></div>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Scanner sections">
+      <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="caches">
+        Dev Caches &amp; Runtimes <span class="count" id="count-caches">0</span>
+      </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="artifacts">
+        Project Artifacts <span class="count" id="count-artifacts">0</span>
+      </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="explorer">
+        Directory Explorer
+      </button>
+    </div>
+
+    <section id="panel-caches" class="card panel active" aria-label="Developer Caches">
+      <div class="card-header">
+        <h2>Cleanable Caches, Runtimes &amp; Bloat</h2>
+        <span class="muted">Safe items can be re-created automatically; Caution items need review.</span>
+      </div>
+      <div id="list-caches" class="target-list">Loading...</div>
+    </section>
+
+    <section id="panel-artifacts" class="card panel" hidden aria-label="Project Artifacts">
+      <div class="card-header">
+        <h2>Project Dependencies (node_modules, .venv, target)</h2>
+        <div class="inline-form">
+          <input id="artifact-root" type="text" value="" placeholder="Workspace folder path" aria-label="Workspace root path" />
+          <button id="btn-scan-artifacts" type="button" class="btn btn-secondary">Scan</button>
+        </div>
+      </div>
+      <div id="list-artifacts" class="target-list">Loading...</div>
+    </section>
+
+    <section id="panel-explorer" class="card panel" hidden aria-label="Directory Explorer">
+      <div class="card-header">
+        <h2>Directory Size Explorer</h2>
+        <div class="inline-form">
+          <button id="btn-dir-up" type="button" class="btn btn-secondary">Up</button>
+          <span id="explorer-path" class="mono muted">~</span>
+        </div>
+      </div>
+      <div id="list-explorer" class="target-list">Loading...</div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h1 id="confirm-title">Confirm Cleanup</h1>
+    <p id="confirm-summary" class="muted"></p>
+    <ul id="confirm-list" class="confirm-list"></ul>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn btn-danger">Delete Selected</button>
+    </form>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
